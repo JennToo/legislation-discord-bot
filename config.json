@@ -14,7 +14,8 @@
             "server_id": "577496690865733662",
             "server_name": "Trans North Alabama",
             "bills-of-interest": [
-                "HB23"
+                "HB23",
+                "SB331"
             ],
             "enabled": true,
             "motd": 1
@@ -37,7 +38,8 @@
                 "SB209",
                 "SB211",
                 "HB168",
-                "HB152"
+                "HB152",
+                "HB382"
             ],
             "enabled": true,
             "motd": 1
@@ -50,7 +52,9 @@
                 "HB23",
                 "HB105",
                 "SB26",
-                "SB209"
+                "SB209",
+                "SB331",
+                "HB580"
             ],
             "enabled": true,
             "motd": 1
