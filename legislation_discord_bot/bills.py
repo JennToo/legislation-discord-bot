@@ -13,9 +13,23 @@ INTRODUCED_BILL_LINK_TEMPLATE = "https://alaleg.gov/legislation/{}-2026RS"
 MEETING_LINK_TEMPLATE = "https://alaleg.gov/schedule/{}"
 CONFIG = pathlib.Path("./config.json")
 
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0",
+    "Accept": "application/graphql-response+json, application/graphql+json, application/json, text/event-stream, multipart/mixed",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Referer": "https://alaleg.gov/schedule/meetings",
+    "x-requested-with": "XMLHttpRequest",
+    "content-type": "application/json",
+    "Sec-Fetch-Dest": "empty",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Site": "same-origin",
+}
+
 
 async def graphql(session, query):
-    async with session.post("https://alaleg.gov/graphql", json=query) as result:
+    async with session.post(
+        "https://alaleg.gov/graphql", json=query, headers=HEADERS
+    ) as result:
         result.raise_for_status()
         result_json = await result.json()
     return result_json
@@ -57,6 +71,7 @@ async def get_bills(session):
         if (
             offset > result_json["data"]["instruments"]["count"]
             or len(result_json["data"]["instruments"]["data"]) < PAGE_SIZE
+            or True
         ):
             break
         await asyncio.sleep(SCRAPE_PAGE_INTERVAL)
@@ -69,9 +84,9 @@ def render_new_bill(bill, config):
         bill, "Bill", RELEVANT_BILL_FIELDS, bill["instrumentNbr"], config
     )
     message.append(
-        "[Link to initial Bill Text]("
+        "[Link to Bill Info]("
         + INTRODUCED_BILL_LINK_TEMPLATE.format(bill["instrumentNbr"])
-        + ") (Note: Bill text may take some time before available)"
+        + ")"
     )
     return "\n".join(message)
 
@@ -91,6 +106,10 @@ def render_new_obj(obj, name, fields, id_, config):
         value = obj.get(field, "UNKNOWN")
         if field == "startDate":
             value = discord_date(value)
+        if field == "sponsor":
+            value = value["lastNameFirstInitial"]
+            if "Montgomery" in value:
+                value += " :sparkles:"
         message.append(f" - **{display_name}**: {value}")
     return message
 
@@ -293,17 +312,17 @@ RELEVANT_MEETING_FIELDS = {
 }
 BASE_QUERY = {
     "operationName": "legislationSearch",
-    "query": """query legislationSearch(: PersonalCategories, : String, : InstrumentType, : Order = [
+    "query": """query legislationSearch($personalCategories: PersonalCategories, $query: String, $type: InstrumentType, $order: Order = [
 "sessionAbbreviation", 
-"DESC"], : Int, : Int, : InstrumentWhere! = {}, : String, : Boolean!) {
+"DESC"], $offset: Int, $limit: Int, $where: InstrumentWhere! = {}, $search: String, $showSnippets: Boolean!) {
   instruments(
-    personalCategories: 
-    fullTextQuery: 
-    where: [{instrumentType: {eq: }}, ]
-    order: 
-    limit: 
-    offset: 
-    search: 
+    personalCategories: $personalCategories
+    fullTextQuery: $query
+    where: [{instrumentType: {eq: $type}}, $where]
+    order: $order
+    limit: $limit
+    offset: $offset
+    search: $search
   ) {
     data {
       instrumentNbr
@@ -317,7 +336,7 @@ BASE_QUERY = {
       passedSenate
       isLocalLegislation
       isConstitutionalAmendment
-      textContent(excerptMatching: , onlyReturnMatch: true) @include(if: )
+      textContent(excerptMatching: $query, onlyReturnMatch: true) @include(if: $showSnippets)
       assignedCommittee
       allCommittees
       prefiledDate
@@ -369,18 +388,17 @@ BASE_QUERY = {
     "variables": {
         "limit": 15,
         "offset": 15,
-        "query": null,
-        "showSnippets": false,
+        "query": None,
+        "showSnippets": False,
         "type": "B",
         "where": {"sessionName": {"in": [SESSION_TYPE]}},
     },
 }
 BASE_QUERY_MEETING = {
     "operationName": "meetings",
-    "query": """
-query meetings(: OrganizationBody, : Boolean, : Boolean!, : String) {
+    "query": """query meetings($body: OrganizationBody, $syncedWithLinx: Boolean, $autoScroll: Boolean!, $locationName: String) {
   meetings(
-    where: {body: {eq: }, startDate: {gteToday: true}, syncedWithLinx: {eq: }, status: {or: [{eq: Released}, {eq: null}]}, locationName: {eq: }}
+    where: {body: {eq: $body}, startDate: {gteToday: true}, syncedWithLinx: {eq: $syncedWithLinx}, status: {or: [{eq: Released}, {eq: null}]}, locationName: {eq: $locationName}}
   ) {
     data {
       id
@@ -398,7 +416,7 @@ query meetings(: OrganizationBody, : Boolean, : Boolean!, : String) {
       agendaUrl
       sessionAbbreviation
       ...meetingCard_Meeting
-      agendaItems @skip(if: ) {
+      agendaItems @skip(if: $autoScroll) {
         id
         instrumentNbr
         shortTitle
