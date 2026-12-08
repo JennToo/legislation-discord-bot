@@ -9,17 +9,13 @@ import arrow
 
 SESSION_YEAR = "2026"
 SESSION_TYPE = "2026 Regular Session"
-INTRODUCED_BILL_LINK_TEMPLATE = (
-    "https://www.legislature.state.al.us/pdf/SearchableInstruments/2026RS/{}-int.pdf"
-)
+INTRODUCED_BILL_LINK_TEMPLATE = "https://alaleg.gov/legislation/{}-2026RS"
+MEETING_LINK_TEMPLATE = "https://alaleg.gov/schedule/{}"
 CONFIG = pathlib.Path("./config.json")
 
 
 async def graphql(session, query):
-    async with session.post(
-        "https://alison.legislature.state.al.us/graphql",
-        json=query,
-    ) as result:
+    async with session.post("https://alaleg.gov/graphql", json=query) as result:
         result.raise_for_status()
         result_json = await result.json()
     return result_json
@@ -260,7 +256,10 @@ def dump_all():
                 for message in render_all_meetings(
                     old_server_meetings, new_server_meetings, server
                 ) + render_all_bills(old_bills, new_bills, server):
-                    print(f"New message for server %s: %s" % (server["server_name"], message))
+                    print(
+                        f"New message for server %s: %s"
+                        % (server["server_name"], message)
+                    )
                 old_meetings[server["server_id"]] = new_server_meetings
 
     asyncio.run(run())
@@ -293,94 +292,121 @@ RELEVANT_MEETING_FIELDS = {
     "startDate": "Date",
 }
 BASE_QUERY = {
-    "operationName": "bills",
-    "query": """query bills($googleId: ID, $category: String, $instrumentType: InstrumentType, $prefiledDateFilter: DateFilter, $sessionAbbreviation: String, $order: Order = [
+    "operationName": "legislationSearch",
+    "query": """query legislationSearch(: PersonalCategories, : String, : InstrumentType, : Order = [
 "sessionAbbreviation", 
-"DESC"], $offset: Int, $limit: Int, $where: InstrumentWhere! = {}, $search: String) {
+"DESC"], : Int, : Int, : InstrumentWhere! = {}, : String, : Boolean!) {
   instruments(
-    googleId: $googleId
-    category: $category
-    where: [{sessionAbbreviation: {eq: $sessionAbbreviation}, instrumentType: {eq: $instrumentType}, prefiledDate: $prefiledDateFilter}, $where]
-    order: $order
-    limit: $limit
-    offset: $offset
-    search: $search
+    personalCategories: 
+    fullTextQuery: 
+    where: [{instrumentType: {eq: }}, ]
+    order: 
+    limit: 
+    offset: 
+    search: 
   ) {
     data {
-      ...billModalDataFragment
-      id
-      sessionYear
       instrumentNbr
-      sponsor
-      sessionType
+      instrumentType
+      sessionAbbreviation
       body
       subject
       shortTitle
+      currentStatus
+      passedHouse
+      passedSenate
+      isLocalLegislation
+      isConstitutionalAmendment
+      textContent(excerptMatching: , onlyReturnMatch: true) @include(if: )
       assignedCommittee
       allCommittees
       prefiledDate
       firstReadDate
-      currentStatus
+      secondReadDate
       lastAction
+      lastActionDate
+      actNbr
       actSummary
       viewEnacted
-      companionInstrumentNbr
       effectiveDateCertain
       effectiveDateOther
-      instrumentType
+      companionInstrumentNbr
+      nomineeName
+      boardOrCommission
+      introducedDate
+      confirmedDate
+      apptAuthority
+      session {
+        name
+        __typename
+      }
+      sponsor {
+        lastNameFirstInitial
+        honorificFullName
+        body
+        displayId
+        __typename
+      }
+      companion {
+        sponsor {
+          lastNameFirstInitial
+          __typename
+        }
+        __typename
+      }
+      cosponsors {
+        lastNameFirstInitial
+        displayId
+        body
+        __typename
+      }
       __typename
     }
     count
     __typename
   }
-}
-fragment billModalDataFragment on Instrument {
-  id
-  sessionAbbreviation
-  instrumentNbr
-  instrumentType
-  actSummary
-  effectiveDateCertain
-  effectiveDateOther
-  __typename
 }""",
     "variables": {
-        "instrumentType": "B",
         "limit": 15,
-        "offset": 0,
-        "sessionAbbreviation": "2026RS",
-        "where": {},
+        "offset": 15,
+        "query": null,
+        "showSnippets": false,
+        "type": "B",
+        "where": {"sessionName": {"in": [SESSION_TYPE]}},
     },
 }
 BASE_QUERY_MEETING = {
     "operationName": "meetings",
     "query": """
-query meetings($body: OrganizationBody, $managedInLinx: Boolean, $autoScroll: Boolean!) {
+query meetings(: OrganizationBody, : Boolean, : Boolean!, : String) {
   meetings(
-    where: {body: {eq: $body}, startDate: {gteToday: true}, managedInLinx: {eq: $managedInLinx}}
+    where: {body: {eq: }, startDate: {gteToday: true}, syncedWithLinx: {eq: }, status: {or: [{eq: Released}, {eq: null}]}, locationName: {eq: }}
   ) {
     data {
       id
       startDate
       startTime
-      location
+      locationName
       title
       description
+      contactName
+      contactInfo
       body
       hasPublicHearing
-      hasLiveStream
-      committee
+      hasLivestream
+      committeeName
       agendaUrl
-      agendaItems @skip(if: $autoScroll) {
+      sessionAbbreviation
+      ...meetingCard_Meeting
+      agendaItems @skip(if: ) {
         id
-        sessionType
-        sessionYear
         instrumentNbr
         shortTitle
-        matter
-        recommendation
         hasPublicHearing
-        sponsor
+        sponsor {
+          lastNameFirstInitial
+          __typename
+        }
         __typename
       }
       __typename
@@ -389,7 +415,19 @@ query meetings($body: OrganizationBody, $managedInLinx: Boolean, $autoScroll: Bo
     __typename
   }
 }
-    """,
+fragment meetingCard_Meeting on Meeting {
+  startDate
+  startTime
+  title
+  description
+  contactName
+  contactInfo
+  locationName
+  committeeName
+  hasLivestream
+  hasPublicHearing
+  __typename
+}""",
     "variables": {"autoScroll": False},
 }
 

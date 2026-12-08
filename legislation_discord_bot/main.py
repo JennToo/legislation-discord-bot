@@ -34,6 +34,7 @@ DEV_MODE = False
 
 logger = logging.getLogger("discord")
 
+
 class Client(discord.Client):
     def __init__(self, intents):
         super().__init__(intents=intents)
@@ -80,9 +81,7 @@ async def check_for_updates(client):
         new_meetings = await bills.get_meetings(session)
 
         if len(new_bills) < (len(old_bills) / 2):
-            logger.info(
-                "Sanity check failure. Weird change, ignoring %s", new_bills
-            )
+            logger.info("Sanity check failure. Weird change, ignoring %s", new_bills)
             return
 
         has_changes = False
@@ -96,10 +95,15 @@ async def check_for_updates(client):
             bill_messages = bills.render_all_bills(old_bills, new_bills, server)
             if len(bill_messages) > 0:
                 has_changes = True
-            for message in bills.render_all_meetings(
-                old_server_meetings, new_server_meetings, server
-            ) + bill_messages:
-                logger.info("New message for server %s: %s", server["server_name"], message)
+            for message in (
+                bills.render_all_meetings(
+                    old_server_meetings, new_server_meetings, server
+                )
+                + bill_messages
+            ):
+                logger.info(
+                    "New message for server %s: %s", server["server_name"], message
+                )
                 channel = client.get_channel(int(server["channel_id"]))
                 await channel.send(message[:1950])
                 await asyncio.sleep(MESSAGE_SEND_COOLDOWN)
